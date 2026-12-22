@@ -26,6 +26,7 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenValidator jwtTokenValidator;
+    private final ServiceJwtValidator serviceJwtValidator;
 
     @Override
     protected void doFilterInternal(
@@ -34,9 +35,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain)
             throws ServletException, IOException {
 
-        String authHeader = request.getHeader(
-                HttpHeaders.AUTHORIZATION
-        );
+        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
 
         // No Bearer token: continue the filter chain.
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
@@ -46,39 +45,70 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String token = authHeader.substring(7);
 
+        SecurityContextHolder.clearContext();
+
         try {
-            if (!jwtTokenValidator.isTokenValid(token)) {
-                SecurityContextHolder.clearContext();
-                response.sendError(
-                        HttpServletResponse.SC_UNAUTHORIZED,
-                        "Invalid or expired JWT"
+
+            // First, check whether this is a valid Payment Service token.
+            if (serviceJwtValidator.isTokenValid(token)) {
+
+                var authentication =
+                        new UsernamePasswordAuthenticationToken(
+                                "payment-service",
+                                null,
+                                List.of(
+                                        new SimpleGrantedAuthority(
+                                                "ROLE_SERVICE_PAYMENT"
+                                        )
+                                )
+                        );
+
+                authentication.setDetails(
+                        new WebAuthenticationDetailsSource()
+                                .buildDetails(request)
                 );
-                return;
-            }
 
-            Claims claims = jwtTokenValidator.extractClaims(token);
+                SecurityContextHolder.getContext()
+                        .setAuthentication(authentication);
 
-            String userId = claims.getSubject();
-            String role = claims.get("role", String.class);
+            } else {
 
-            var authentication =
-                    new UsernamePasswordAuthenticationToken(
-                            userId,
-                            null,
-                            List.of(
-                                    new SimpleGrantedAuthority(
-                                            "ROLE_" + role
-                                    )
-                            )
+                // If not a service token, validate it as a customer JWT.
+                if (!jwtTokenValidator.isTokenValid(token)) {
+
+                    SecurityContextHolder.clearContext();
+
+                    response.sendError(
+                            HttpServletResponse.SC_UNAUTHORIZED,
+                            "Invalid or expired JWT"
                     );
+                    return;
+                }
 
-            authentication.setDetails(
-                    new WebAuthenticationDetailsSource()
-                            .buildDetails(request)
-            );
+                Claims claims = jwtTokenValidator.extractClaims(token);
 
-            SecurityContextHolder.getContext()
-                    .setAuthentication(authentication);
+                String userId = claims.getSubject();
+                String role = claims.get("role", String.class);
+
+                var authentication =
+                        new UsernamePasswordAuthenticationToken(
+                                userId,
+                                null,
+                                List.of(
+                                        new SimpleGrantedAuthority(
+                                                "ROLE_" + role
+                                        )
+                                )
+                        );
+
+                authentication.setDetails(
+                        new WebAuthenticationDetailsSource()
+                                .buildDetails(request)
+                );
+
+                SecurityContextHolder.getContext()
+                        .setAuthentication(authentication);
+            }
 
         } catch (Exception ex) {
 
@@ -91,6 +121,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        // Continue the filter chain OUTSIDE the try-catch.
         filterChain.doFilter(request, response);
     }
 }

@@ -42,26 +42,54 @@ public class BookingController {
     }
 
     @GetMapping("/{bookingId}")
-    @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN')")
+    @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<BookingResponseDTO> getBookingById(
             @PathVariable Long bookingId,
             Authentication authentication) {
 
         Long authenticatedUserId =
                 Long.valueOf(authentication.getName());
-
-        boolean isAdmin = authentication.getAuthorities()
-                .stream()
-                .anyMatch(authority ->
-                        authority.getAuthority().equals("ROLE_ADMIN"));
-
         BookingResponseDTO response =
                 bookingService.getBookingById(
                         bookingId,
-                        authenticatedUserId,
-                        isAdmin
+                        authenticatedUserId
                 );
 
         return ResponseEntity.ok(response);
     }
+    @GetMapping("/internal/{bookingId}")
+    @PreAuthorize("hasAuthority('ROLE_SERVICE_PAYMENT')")
+    public ResponseEntity<BookingResponseDTO> getBookingForPayment(
+            @PathVariable Long bookingId) {
+
+        BookingResponseDTO response =
+                bookingService.getBookingForPayment(bookingId);
+
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/internal/{bookingId}/confirm")
+    @PreAuthorize("hasAuthority('ROLE_SERVICE_PAYMENT')")
+    public ResponseEntity<BookingResponseDTO> confirmBookingAfterPayment(
+            @PathVariable Long bookingId) {
+
+        BookingResponseDTO response =
+                bookingService.confirmBookingAfterPayment(bookingId);
+
+        return ResponseEntity.ok(response);
+    }
+
+
+    @PostMapping("/internal/{bookingId}/fail")
+    @PreAuthorize("hasAuthority('ROLE_SERVICE_PAYMENT')")
+    public ResponseEntity<BookingResponseDTO> failBookingAfterPaymentFailure(
+            @PathVariable Long bookingId) {
+
+        BookingResponseDTO response =
+                bookingService.failBookingAndReleaseSeats(bookingId);
+
+        return ResponseEntity.ok(response);
+    }
+
+
 }

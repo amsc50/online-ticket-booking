@@ -66,6 +66,33 @@ public interface ShowSeatRepository
             @Param("bookingId") Long bookingId
     );
 
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+    UPDATE show_seats
+    SET status = 'BOOKED',
+        held_by_booking_id = NULL,
+        version = version + 1
+    WHERE held_by_booking_id = :bookingId
+      AND status = 'HELD'
+    """, nativeQuery = true)
+    int bookHeldSeats(
+            @Param("bookingId") Long bookingId
+    );
+
+    // Release seats held by a booking whose payment failed.
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+    UPDATE show_seats
+    SET status = 'AVAILABLE',
+        held_by_booking_id = NULL,
+        version = version + 1
+    WHERE held_by_booking_id = :bookingId
+      AND status = 'HELD'
+    """, nativeQuery = true)
+    int releaseHeldSeatsForBooking(
+            @Param("bookingId") Long bookingId
+    );
+
     List<ShowSeat> findAllByShow_IdAndStatus(
             Long showId,
             ShowSeatStatus status

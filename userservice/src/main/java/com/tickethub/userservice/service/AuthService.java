@@ -41,13 +41,23 @@ public class AuthService {
                         )
                 );
 
-        if (!passwordEncoder.matches(
+        /*if (!passwordEncoder.matches(
                 request.getPassword(),
                 user.getPassword())) {
 
             throw new BadCredentialsException(
                     "Invalid email or password"
-            );
+            );*/
+
+        boolean passwordMatches = passwordEncoder.matches(
+                request.getPassword(),
+                user.getPassword()
+        );
+
+        System.out.println("Password matches: " + passwordMatches);
+
+        if (!passwordMatches) {
+            throw new BadCredentialsException("Invalid email or password");
         }
 
         if (!user.isEnabled()) {
